@@ -646,7 +646,13 @@ export class EarnEHub {
       return 'invalidAddress';
     }
     const records = [...this.records.values()];
-    if (records.some((record) => record.reachable === true)) {
+    const now = this.now();
+    const heard = (record) =>
+      record.reachable === true ||
+      // Heard, its first telegram not in yet: not offline.
+      (record.lastPacketAt !== null &&
+        now - record.lastPacketAt < this.config.offlineSeconds * 1000);
+    if (records.some(heard)) {
       return null;
     }
     if (this.config.address && this.ignored.size > 0) {

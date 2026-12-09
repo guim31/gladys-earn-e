@@ -19,6 +19,7 @@ test('a meter is offered once its first telegram is in, with what it reports', a
   t.after(() => world.stop());
   await world.capture(both());
   assert.deepEqual(world.fake.discoveredDevices, [], 'no telegram yet: incomplete structure');
+  assert.equal(world.fake.connectionStatus.connected, true, 'heard, waiting for the telegram');
 
   await world.capture(both({ telegram: true }));
   const devices = world.fake.discoveredDevices;
