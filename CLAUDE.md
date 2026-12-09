@@ -31,16 +31,22 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+index.js                          SDK wiring only (src/app.js registers the handlers)
+src/app.js                        handlers: connected, scan, poll, device events, actions, widgets
+src/hub.js                        capture loop through the core, records, states, scene events
+src/earne/protocol.js             EARN-E JSON frames -> values (pure)
+src/devices.js                    Gladys devices and features, names in 4 languages (pure)
+src/triggers.js                   scene trigger keys, solar surplus ladder (pure)
+src/widgets.js                    `live_power` widget
+src/scenes.js                     `get_energy_today` scene action
+src/texts.js                      every message (4 languages), ActionFailure
+src/store.js                      /data/earn-e-state.json (meters, start-of-day indexes)
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
+gladys-assistant-integration.json manifest
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys
 test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+tools/fake-earn-e.mjs             simulated dongle (UDP broadcast of the fixture frames)
+tools/sandbox-check.mjs           end-to-end run inside the image, real UDP capture
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -259,3 +265,27 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## EARN-E (propre à cette intégration)
+
+- **Protocole** (bibliothèque `earn-e-p1`, MIT) : trames JSON diffusées en broadcast UDP sur le port 16121. Trame
+  « realtime » environ chaque seconde (`serial`, `power_delivered`/`power_returned` en **kW**, `voltage_l1..3`,
+  `current_l1..3`), « telegram » environ chaque minute (`energy_delivered_tariff1/2`, `energy_returned_tariff1/2` en
+  kWh, `gas_delivered` en m³, `wifiRSSI` en dBm, `equipment_id`, `model`, `swVersion`). Chaque type porte toujours
+  toutes les clés que le compteur connaît : l2/l3 absents en monophasé, gaz absent sans compteur de gaz. Aucune
+  trame réelle publique : les fixtures sont reconstruites (clés de la bibliothèque, valeurs des tests HA).
+- **Réception** : un broadcast n'atteint jamais le réseau en pont du conteneur. Le manifeste déclare
+  `network_discovery` `udp-broadcast` port 16121 (Gladys **5.2.0**, d'où `gladys_version >=5.2.0`) et le hub
+  enchaîne des captures `scanNetwork('udp-broadcast', { timeoutSeconds: refresh })` (1 à 30 s, pas de limite de
+  cadence pour la capture passive, une seule à la fois : 409 sinon). Un réglage de port serait un leurre : le cœur
+  n'écoute que les ports déclarés. Une capture qui revient trop tôt (erreur, faux Gladys) ne doit pas faire tourner
+  la boucle à vide : pause du reste de l'intervalle, 60 s après un refus (403/400/404).
+- **Structure** : un compteur n'est proposé qu'après son premier télégramme (ou 90 s sans), pour ne pas changer de
+  structure une minute après l'ajout. Les clés vues une fois restent (`featureKeys`).
+- **Hors ligne** : badge de transport `unreachable` + déclencheurs `meter_offline` / `meter_online` ; pas de
+  fonctionnalité dédiée (aucun couple du cœur ne convient).
+- **Énergie du jour** : index du premier télégramme de la journée locale (TZ injecté par le superviseur), gardé
+  dans `/data` ; un index qui baisse (compteur changé) relance la journée.
+- **Essai de bout en bout dans l'image** (sans Gladys) : réseau en pont `gladys-test-earn-e`, un conteneur
+  `node tools/fake-earn-e.mjs --telegram-every 5`, et l'image verrouillée avec
+  `-v "$PWD/tools:/app/tools:ro" -v "$PWD/test:/app/test:ro" --entrypoint node … tools/sandbox-check.mjs`.

@@ -1,77 +1,84 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateWidgetContent } from '@gladysassistant/integration-sdk';
-import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { buildDiscoveredDevices } from '../src/devices/index.js';
-import { simulateLanSession } from '../src/devices/plug.js';
-import { DEMO_STATUS_WIDGET, WIDGETS, refreshWidgets } from '../src/widgets.js';
-import { normalizeConfig } from '../src/config.js';
+import { METERS, createAll, createWorld, deviceId, framesOf } from './helpers/world.js';
 
-const gladys = createFakeGladys();
-const config = normalizeConfig();
-const demoStatus = WIDGETS[DEMO_STATUS_WIDGET];
+const widget = async (world, settings = {}, language = 'en') => {
+  const ack = await world.fake.widgetGet('live_power', { settings, language });
+  assert.equal(ack.success, true, JSON.stringify(ack.error));
+  const content = ack.data.content;
+  validateWidgetContent(content);
+  assert.ok(content.components.length <= 8);
+  assert.ok(content.components.filter((c) => c.type === 'text').length <= 2);
+  return content;
+};
 
-// What the SDK passes to onWidgetGet, plus the config index.js adds.
-const getContent = (cfg = config) =>
-  demoStatus.get(gladys, { settings: {}, language: 'en', units: 'metric', config: cfg });
-
-test('the demo_status content is rendered exactly as sent', async () => {
-  // [] = nothing the core would drop, truncate or trim to the content budget.
-  assert.deepEqual(validateWidgetContent(await getContent()), []);
+test('without a meter, the widget says where to add one', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.stop());
+  const content = await widget(world, {}, 'fr');
+  assert.match(content.components[0].text, /onglet Découverte/);
+  const chosen = await widget(world, { meter: 'earn-e:meter:other' });
+  assert.match(chosen.components[0].text, /not an EARN-E meter/);
 });
 
-test('the degraded plug connection content is valid too', async () => {
-  simulateLanSession(false);
-  try {
-    const content = await getContent();
-    assert.deepEqual(validateWidgetContent(content), []);
-    const status = content.components.find((component) => component.type === 'status');
-    assert.ok(
-      status.items.some((item) => item.color === 'warning'),
-      'degraded shows a warning',
-    );
-  } finally {
-    simulateLanSession(true);
-  }
-});
+test('the widget shows the grid, the day, the phases and the meter', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.stop());
+  await world.capture(framesOf(METERS.three, { telegram: true }));
+  await createAll(world);
+  const device = world.fake.discoveredDevices[0];
+  await world.fake.deviceUpdated({ ...device, name: 'Compteur maison' });
 
-test('the live tiles reference features the integration publishes', async () => {
-  const featureIds = new Set(
-    buildDiscoveredDevices(gladys, config).flatMap((device) =>
-      device.features.map((feature) => feature.external_id),
-    ),
+  const content = await widget(world, {}, 'fr');
+  const [gauge, imported, exported, status, phases] = content.components;
+  assert.deepEqual(
+    { type: gauge.type, value: gauge.value, min: gauge.min, max: gauge.max },
+    { type: 'gauge', value: 2500, min: -5000, max: 5000 },
   );
-  const liveTiles = (await getContent()).components.filter((c) => c.device_feature);
-  assert.ok(liveTiles.length > 0, 'the template demonstrates a device-bound tile');
-  for (const tile of liveTiles) {
-    assert.ok(featureIds.has(tile.device_feature), `unknown feature ${tile.device_feature}`);
+  // Bound to the features of the device: live.
+  const features = device.features.map((feature) => feature.external_id);
+  for (const tile of [imported, exported]) {
+    assert.ok(features.includes(tile.device_feature), tile.device_feature);
   }
-});
-
-test('every button action of the content is handled and answers a short toast', async () => {
-  const buttons = (await getContent()).components.filter((c) => c.type === 'button' && c.action);
-  assert.ok(buttons.length > 0, 'the template demonstrates a widget action');
-  for (const { action } of buttons) {
-    const message = await demoStatus.action(gladys, {
-      actionKey: action.key,
-      params: action.params ?? {},
-      settings: {},
-      config,
-    });
-    assert.ok(message.en, 'the toast carries at least the mandatory `en` text');
-    assert.ok(message.en.length <= 200, 'toasts are capped at 200 characters');
-  }
-});
-
-test('an unknown widget action fails, so the user sees the error', async () => {
-  await assert.rejects(
-    demoStatus.action(gladys, { actionKey: 'unknown', params: {}, settings: {}, config }),
-    /Unknown widget action/,
+  assert.deepEqual(
+    status.items.map((item) => [item.label, item.value]),
+    [
+      ["Importé aujourd'hui", '0,00 kWh'],
+      ["Exporté aujourd'hui", '0,00 kWh'],
+      ["Gaz aujourd'hui", '0,00 m³'],
+      ['Compteur maison', 'entendu'],
+    ],
   );
+  assert.deepEqual(
+    phases.items.map((item) => item.value),
+    ['230,1 V · 10,9 A', '229,8 V · 8,2 A', '231,5 V · 4,4 A'],
+  );
+
+  const minimal = await widget(world, {
+    meter: deviceId(world.gladys, METERS.three.serial),
+    show_gauge: false,
+    show_today: false,
+    show_phases: false,
+  });
+  assert.deepEqual(
+    minimal.components.map((component) => component.type),
+    ['value', 'value', 'status'],
+  );
+  assert.equal(minimal.components[2].items.length, 1, 'the meter status only');
 });
 
-test('refreshWidgets nudges every widget', () => {
-  const fresh = createFakeGladys();
-  refreshWidgets(fresh);
-  assert.deepEqual(fresh.fake.widgetRefreshes, Object.keys(WIDGETS));
+test('a silent meter shows in red, without gauge nor phases', async (t) => {
+  const world = await createWorld({ config: { language: 'en', offline_after: '30' } });
+  t.after(() => world.stop());
+  await world.capture(framesOf(METERS.single, { telegram: true }));
+  await world.capture([], { advanceMs: 40_000 });
+  const content = await widget(world, {}, 'de');
+  assert.deepEqual(
+    content.components.map((component) => component.type),
+    ['value', 'value', 'status'],
+  );
+  const meter = content.components[2].items.at(-1);
+  assert.deepEqual([meter.label, meter.value, meter.color], ['EARN-E P1 0002', 'stumm', 'danger']);
+  assert.equal(content.components[0].value, 0, 'not created: a plain value');
 });

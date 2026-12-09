@@ -1,0 +1,48 @@
+{
+  "_source": "Reconstructed from the keys and values documented by the earn-e-p1 library (Miggets7/earn-e-p1, MIT: README packet table, tests) and the Home Assistant earn_e_p1 tests (Apache-2.0: MOCK_DEVICE_DATA). Not captured on a real dongle: serials and equipment ids are invented.",
+  "threePhase": {
+    "realtime": {
+      "serial": "E0099999999990001",
+      "power_delivered": 2.5,
+      "power_returned": 0.0,
+      "voltage_l1": 230.1,
+      "voltage_l2": 229.8,
+      "voltage_l3": 231.5,
+      "current_l1": 10.87,
+      "current_l2": 8.2,
+      "current_l3": 4.35
+    },
+    "telegram": {
+      "serial": "E0099999999990001",
+      "equipment_id": "4530303030303030303030303030303031",
+      "model": "P1 Meter",
+      "swVersion": "1.0.0",
+      "energy_delivered_tariff1": 12345.678,
+      "energy_delivered_tariff2": 6789.012,
+      "energy_returned_tariff1": 100.0,
+      "energy_returned_tariff2": 50.0,
+      "gas_delivered": 1234.567,
+      "wifiRSSI": -65
+    }
+  },
+  "singlePhase": {
+    "realtime": {
+      "serial": "E0099999999990002",
+      "power_delivered": 0.0,
+      "power_returned": 1.234,
+      "voltage_l1": 232.4,
+      "current_l1": 5.31
+    },
+    "telegram": {
+      "serial": "E0099999999990002",
+      "equipment_id": "4530303030303030303030303030303032",
+      "model": "P1 Meter",
+      "swVersion": "1.0.0",
+      "energy_delivered_tariff1": 4021.5,
+      "energy_delivered_tariff2": 3980.25,
+      "energy_returned_tariff1": 812.104,
+      "energy_returned_tariff2": 1650.7,
+      "wifiRSSI": -71
+    }
+  }
+}
