@@ -1,61 +1,114 @@
-# Demo Devices Template
+# EARN-E P1
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+Reads the [EARN-E](https://earn-e.com) P1 energy monitor on your local network:
+the power you draw from the grid and send back to it, the indexes of each
+tariff, the voltage and current of each phase, and the gas meter when there is
+one. No cloud, no account.
 
-## What you get
+> **Developed without the hardware: feedback welcome.** The integration follows
+> the frames documented by the open source EARN-E libraries; it was tested with
+> simulated frames, not with a real dongle. Tell us on the Gladys forum how it
+> works with yours.
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+## What you need
 
-## Configuration
+- An EARN-E dongle plugged into the P1 port of your smart meter (Netherlands,
+  Belgium, Luxembourg…) and connected to your Wi-Fi.
+- Gladys **5.2 or later**, installed the standard way, on the **host network**
+  (`--network host`, which the official installation uses). The dongle only
+  _broadcasts_ its readings (UDP port 16121): Gladys listens to them for the
+  integration, which is only possible from the host network.
+- The dongle on the **same network** as Gladys: a broadcast does not cross a
+  router, nor a VLAN or a guest Wi-Fi.
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+Not to be confused with the HomeWizard, P1 Monitor and DSMR Reader
+integrations: they read other P1 readers, through their HTTP API. The EARN-E
+has no API to query: it pushes its frames to the whole network.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+## Set up
 
-## Actions
+1. Install the integration from the store (or **Integrations → Install from
+   GitHub**, `https://github.com/guim31/gladys-earn-e`) and **accept the
+   network request**: Gladys will listen to UDP port 16121 for it.
+2. Within a minute (the dongle sends its indexes once a minute), the meter
+   appears in the **Discovery** tab: add it.
+3. Optional, in the **Configuration** tab:
+   - **Meter IP address**: only the frames of this address are used. Empty
+     (default): every EARN-E heard on the network. Useful when a neighbour's
+     dongle shares the network.
+   - **Power refresh**: how often the power is updated in Gladys, from 5 to 30
+     seconds (10 by default). The indexes and the gas follow the meter.
+   - **Offline after**: without any frame for this long (1 minute by default),
+     the meter counts as offline.
+   - **Language of feature names**, used when a meter is added.
+4. The **Listen for EARN-E meters** button waits up to a minute and lists the
+   meters heard (address, firmware, phases, gas).
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+## The Gladys devices
+
+One device per dongle, named `EARN-E P1` followed by the end of its serial
+number. Its features follow your meter:
+
+| Feature                        | Unit | Update                        |
+| ------------------------------ | ---- | ----------------------------- |
+| Power imported, power exported | W    | every refresh interval        |
+| Energy imported / exported     | kWh  | about once a minute (indexes) |
+| Index per tariff (T1, T2)      | kWh  | about once a minute           |
+| Voltage, current per phase     | V, A | once a minute                 |
+| Gas (with a gas meter)         | m³   | when the meter updates it     |
+| Wi-Fi signal (0 to 100)        |      | once a minute                 |
+
+A single-phase meter has one voltage and one current, a meter without gas no
+gas feature. The total energy imported feeds the Gladys energy monitoring.
+The transport badge of the device turns to "unreachable" when the meter is
+silent.
+
+## Dashboard widget
+
+The **Live power** widget shows the grid exchange as a gauge (import to the
+right, export to the left), the imported and exported power live, the energy
+imported and exported today and the gas of the day, the voltage and current
+of each phase, and whether the meter is still heard. Each block can be hidden
+in the widget settings.
 
 ## Scenes
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+### Triggers
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+- **EARN-E meter goes silent**: no frame for the delay set in the
+  configuration (Wi-Fi or power cut). **EARN-E meter heard again** when the
+  frames come back.
+- **Solar surplus starts**: the power sent to the grid stays above a threshold
+  (100 W to 5 kW) for 2 minutes. **Solar surplus ends**: after a surplus, it
+  stays below that threshold (minus a 10 % margin) for 2 minutes. The hold
+  keeps a passing cloud from switching your devices every minute. The scene
+  can read `power` and `threshold`.
 
-## Dashboard
+### Actions
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+- **Read today's energy**: the energy imported and exported since midnight,
+  the gas of the day and the power now, for the following actions (a daily
+  message, for instance). It fails when no index has been received today yet.
+  The first day, it counts from the moment the integration started.
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+- **No meter in Discovery**: check that the dongle is connected to the same
+  network as Gladys, that Gladys runs on the host network, and that the
+  network request was accepted at installation. The status of the
+  configuration screen says what is missing.
+- **"Gladys refuses to listen on UDP port 16121"**: reinstall the integration
+  and accept the network request.
+- **"Update Gladys"**: listening to network broadcasts for an integration
+  needs Gladys 5.2.
+- Logs: `LOG_LEVEL=debug` shows every capture.
+
+## Limits
+
+- Only what the dongle broadcasts: no tariff in progress, no power failure
+  log, no water meter.
+- The energy of the day starts from the first index heard after midnight: if
+  Gladys was stopped at midnight, it starts later.
+- A frame is only heard while Gladys listens: the integration asks for one
+  capture after the other, a frame falling between two is lost (the next one
+  comes a second later).
