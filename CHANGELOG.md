@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
 ### Added
 
 - EARN-E P1 dongles heard on the local network through the Gladys core
@@ -24,3 +26,6 @@ the notes of the version's GitHub Release.
 - The **Read today's energy** scene action.
 - The **Listen for EARN-E meters** button in the configuration.
 - English, French, German and Spanish.
+
+[Unreleased]: https://github.com/guim31/gladys-earn-e/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-earn-e/releases/tag/v1.0.0
