@@ -504,10 +504,10 @@
           "key": "threshold",
           "type": "select",
           "label": {
-            "en": "Exported power above",
-            "fr": "Puissance exportée au-delà de",
-            "de": "Einspeiseleistung über",
-            "es": "Potencia exportada por encima de"
+            "en": "Surplus threshold",
+            "fr": "Seuil du surplus",
+            "de": "Überschuss-Schwelle",
+            "es": "Umbral del excedente"
           },
           "required": true,
           "default": "500",

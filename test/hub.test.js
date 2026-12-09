@@ -343,3 +343,37 @@ test('a new device in Gladys gets every state at once, and a reconnection resend
   await world.fake.scanRequest();
   assert.equal(world.fake.discoveredDevices.length, 1);
 });
+
+test('a failed start is tried again at the next connection', async (t) => {
+  const world = await createWorld({ connect: false });
+  t.after(() => world.stop());
+  const publish = world.gladys.publishTransports.bind(world.gladys);
+  let calls = 0;
+  world.hub.start = new Proxy(world.hub.start, {
+    apply(target, self, args) {
+      calls += 1;
+      if (calls === 1) {
+        return Promise.reject(new Error('Gladys is booting'));
+      }
+      return Reflect.apply(target, self, args);
+    },
+  });
+  await world.gladys.connect();
+  await world.app.ready;
+  assert.match(world.fake.connectionStatus.message.en, /Initialization failed/);
+  world.gladys.emit('connected');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(calls, 2);
+  world.gladys.publishTransports = publish;
+});
+
+test('an updated device gets every state again', async (t) => {
+  const world = await createWorld();
+  t.after(() => world.stop());
+  await world.capture(framesOf(METERS.three, { telegram: true }));
+  await createAll(world);
+  const count = world.fake.states.length;
+  await world.fake.deviceUpdated(world.fake.discoveredDevices[0]);
+  await world.hub.idle();
+  assert.equal(world.fake.states.length, 2 * count);
+});

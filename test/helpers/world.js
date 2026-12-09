@@ -14,6 +14,8 @@ import { registerHandlers } from '../../src/app.js';
 import { Store } from '../../src/store.js';
 
 process.env.LOG_LEVEL ??= 'silent';
+// The day boundaries of the tests do not depend on the machine's time zone.
+process.env.TZ = 'UTC';
 
 export const FRAMES = JSON.parse(
   readFileSync(new URL('../fixtures/frames.json', import.meta.url), 'utf8'),

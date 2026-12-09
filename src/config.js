@@ -50,17 +50,23 @@ export function normalizeConfig(raw = {}) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const text = typeof source.address === 'string' ? source.address.trim() : '';
   const address = parseAddress(text);
+  const refreshSeconds = pickNumber(
+    source.refresh_interval,
+    REFRESH_INTERVALS,
+    DEFAULT_CONFIG.refresh_interval,
+  );
   return {
     address,
     // Kept to tell the user, never used as a filter: a typo must not silence
     // every meter.
     invalidAddress: text && !address ? text.slice(0, 64) : null,
-    refreshSeconds: pickNumber(
-      source.refresh_interval,
-      REFRESH_INTERVALS,
-      DEFAULT_CONFIG.refresh_interval,
+    refreshSeconds,
+    offlineSeconds: Math.max(
+      pickNumber(source.offline_after, OFFLINE_DELAYS, DEFAULT_CONFIG.offline_after),
+      // Silence is judged capture by capture: three of them at least, so
+      // one frame lost at the edge of a capture is not an outage.
+      3 * refreshSeconds,
     ),
-    offlineSeconds: pickNumber(source.offline_after, OFFLINE_DELAYS, DEFAULT_CONFIG.offline_after),
     language: LANGUAGES.includes(source.language) ? source.language : DEFAULT_CONFIG.language,
   };
 }

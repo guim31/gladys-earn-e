@@ -9,7 +9,10 @@
 import { GladysIntegration, logger } from '@gladysassistant/integration-sdk';
 import { registerHandlers } from './src/app.js';
 
-const gladys = new GladysIntegration();
+// A capture by the core answers after its whole duration (up to 30 s): the
+// SDK's default 15 s request timeout would abort the 15 and 30 s ones.
+const REQUEST_TIMEOUT_MS = 45_000;
+const gladys = new GladysIntegration({ requestTimeout: REQUEST_TIMEOUT_MS });
 const app = registerHandlers(gladys);
 
 gladys.handleShutdown((signal) => {

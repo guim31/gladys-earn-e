@@ -31,3 +31,16 @@ test('values outside the lists fall back to the defaults', () => {
   assert.equal(config.language, 'fr');
   assert.equal(normalizeConfig({ refresh_interval: 30, offline_after: '300' }).offlineSeconds, 300);
 });
+
+test('a meter is offline after three captures at least', () => {
+  assert.equal(normalizeConfig({ refresh_interval: '30', offline_after: '30' }).offlineSeconds, 90);
+  assert.equal(normalizeConfig({ refresh_interval: '10', offline_after: '30' }).offlineSeconds, 30);
+});
+
+test('the host API timeout outlasts the longest capture (30 s)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../index.js', import.meta.url), 'utf8');
+  const match = source.match(/REQUEST_TIMEOUT_MS = ([\d_]+)/);
+  assert.ok(match && Number(match[1].replace(/_/g, '')) > 30_000);
+  assert.match(source, /new GladysIntegration\(\{ requestTimeout: REQUEST_TIMEOUT_MS \}\)/);
+});

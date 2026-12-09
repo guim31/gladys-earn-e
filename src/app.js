@@ -48,8 +48,9 @@ export function registerHandlers(gladys, options = {}) {
         await hub.resync(config);
         return;
       }
-      started = true;
       await hub.start(config);
+      // Only once it worked: a failed start is tried again at the next connection.
+      started = true;
     } catch (err) {
       logger.error('Initialization failed', err);
       await gladys.setConnectionStatus(false, INIT_FAILED).catch(() => {});
@@ -72,7 +73,8 @@ export function registerHandlers(gladys, options = {}) {
   );
 
   gladys.onDeviceCreated(whenReady((device) => hub.onDeviceCreated(device)));
-  gladys.onDeviceUpdated(whenReady(() => hub.requestWidgetRefresh(true)));
+  // "Update" in Discovery: Gladys may hold new features, send everything again.
+  gladys.onDeviceUpdated(whenReady((device) => hub.onDeviceCreated(device)));
   gladys.onDeviceDeleted(whenReady(() => hub.requestWidgetRefresh(true)));
 
   gladys.onConfigUpdated(

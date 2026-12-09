@@ -98,7 +98,7 @@ export class EarnEHub {
     }
     await this.publishTransports();
     await this.publishConnectionStatus();
-    if (this.timers) {
+    if (this.timers && !this.loop) {
       this.loop = this.runLoop();
     }
   }
@@ -143,9 +143,11 @@ export class EarnEHub {
       sleeper.resolve();
     }
     this.sleepers.clear();
-    await this.loop;
     await this.idle();
     await this.store.flush();
+    // A capture in flight lasts up to 30 s and cannot be aborted: do not
+    // hold the shutdown for it.
+    await Promise.race([this.loop, new Promise((resolve) => setTimeout(resolve, 2000).unref())]);
   }
 
   sleep(ms) {
@@ -220,6 +222,7 @@ export class EarnEHub {
       firstPacketAt: null,
       lastPacketAt: null,
       telegramAt: null,
+      realtimeAt: null,
       reachable: null,
       sentAt: {},
       exportStates: undefined,
@@ -261,6 +264,7 @@ export class EarnEHub {
     } catch (err) {
       return this.captureFailed(err);
     }
+    this.captured = true;
     if (this.captureProblem) {
       this.captureProblem = null;
       logger.info('Listening to the network through Gladys works again');
@@ -331,6 +335,8 @@ export class EarnEHub {
       record.firmware = packet.info.firmware ?? record.firmware;
       if (packet.kind === 'telegram') {
         record.telegramAt = now;
+      } else if (packet.kind === 'realtime') {
+        record.realtimeAt = now;
       }
       record.firstPacketAt ??= now;
       record.lastPacketAt = now;
@@ -408,7 +414,10 @@ export class EarnEHub {
       await this.publishTransports([record]);
       this.requestWidgetRefresh(true);
     }
-    this.checkExport(record, now, created);
+    if (record.realtimeAt === now) {
+      // A fresh power only: a capture with the telegram alone holds nothing.
+      this.checkExport(record, now, created);
+    }
     const sent = await this.publishStates(record);
     if (sent.includes('power-import') || sent.includes('power-export')) {
       this.requestWidgetRefresh();
@@ -617,6 +626,7 @@ export class EarnEHub {
   async onDeviceCreated(device) {
     const record = this.resolveDevice(device?.external_id);
     if (!record) {
+      this.requestWidgetRefresh(true);
       return;
     }
     this.gladys.forgetPublishedStates(device.external_id);
@@ -666,6 +676,10 @@ export class EarnEHub {
   /** Sent only when it changes. */
   async publishConnectionStatus() {
     const problem = this.connectionProblem();
+    if (!this.captured && (problem === 'noMeter' || problem === 'offline')) {
+      // Nothing heard yet because nothing was listened to yet.
+      return;
+    }
     const key = problem ?? 'ok';
     if (key === this.statusKey) {
       return;
